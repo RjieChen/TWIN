@@ -1,0 +1,414 @@
+CLASS_NAMES:
+- Car
+- Pedestrian
+- Cyclist
+DATA_CONFIG:
+  POINT_CLOUD_RANGE:
+  - 0
+  - -40
+  - -5
+  - 70.4
+  - 40
+  - 3
+  DATA_AUGMENTOR:
+    DISABLE_AUG_LIST:
+    - placeholder
+    AUG_CONFIG_LIST:
+    - NAME: gt_sampling
+      USE_ROAD_PLANE: false
+      DB_INFO_PATH:
+      - tjsens_dbinfos_train.pkl
+      PREPARE:
+        filter_by_min_points:
+        - Car:5
+        - Pedestrian:5
+        - Cyclist:5
+        filter_by_difficulty:
+        - -1
+      SAMPLE_GROUPS:
+      - Car:15
+      - Pedestrian:10
+      - Cyclist:10
+      NUM_POINT_FEATURES: 4
+      DATABASE_WITH_FAKELIDAR: false
+      REMOVE_EXTRA_WIDTH:
+      - 0.0
+      - 0.0
+      - 0.0
+      LIMIT_WHOLE_SCENE: false
+    - NAME: random_world_flip
+      ALONG_AXIS_LIST:
+      - x
+    - NAME: random_world_rotation
+      WORLD_ROT_ANGLE:
+      - -0.78539816
+      - 0.78539816
+    - NAME: random_world_scaling
+      WORLD_SCALE_RANGE:
+      - 0.95
+      - 1.05
+  DATA_PROCESSOR:
+  - NAME: mask_points_and_boxes_outside_range
+    REMOVE_OUTSIDE_BOXES: true
+  - NAME: shuffle_points
+    SHUFFLE_ENABLED:
+      train: true
+      test: false
+  - NAME: transform_points_to_branch_voxels
+    OUTPUT_PREFIX: cnn
+    POINT_CLOUD_RANGE:
+    - 0
+    - -40
+    - -5
+    - 70.4
+    - 40
+    - 3
+    APPLY_GME: false
+    VOXEL_SIZE:
+    - 0.1
+    - 0.1
+    - 0.2
+    MAX_POINTS_PER_VOXEL: 5
+    MAX_NUMBER_OF_VOXELS:
+      train: 16000
+      test: 40000
+  - NAME: transform_points_to_voxels
+    VOXEL_SIZE:
+    - 0.1504
+    - 0.1709
+    - 8
+    MAX_POINTS_PER_VOXEL: 32
+    MAX_NUMBER_OF_VOXELS:
+      train: 16000
+      test: 40000
+  DATASET: TjsensDataset
+  DATA_PATH: ../data/tjsens
+  DATA_SPLIT:
+    train: train
+    test: val
+  INFO_PATH:
+    train:
+    - tjsens_infos_train.pkl
+    test:
+    - tjsens_infos_val.pkl
+  GET_ITEM_LIST:
+  - points
+  FOV_POINTS_ONLY: true
+  POINT_FEATURE_ENCODING:
+    encoding_type: absolute_coordinates_encoding
+    used_feature_list:
+    - x
+    - y
+    - z
+    - intensity
+    src_feature_list:
+    - x
+    - y
+    - z
+    - intensity
+DATA_AUGMENTOR:
+  DISABLE_AUG_LIST:
+  - placeholder
+  AUG_CONFIG_LIST:
+  - NAME: gt_sampling
+    USE_ROAD_PLANE: true
+    DB_INFO_PATH:
+    - tjsens_dbinfos_train.pkl
+    PREPARE:
+      filter_by_min_points:
+      - Car:5
+      - Pedestrian:5
+      - Cyclist:5
+      filter_by_difficulty:
+      - -1
+    SAMPLE_GROUPS:
+    - Car:20
+    - Pedestrian:15
+    - Cyclist:15
+    NUM_POINT_FEATURES: 4
+    DATABASE_WITH_FAKELIDAR: false
+    REMOVE_EXTRA_WIDTH:
+    - 0.0
+    - 0.0
+    - 0.0
+    LIMIT_WHOLE_SCENE: true
+  - NAME: random_world_flip
+    ALONG_AXIS_LIST:
+    - x
+  - NAME: random_world_rotation
+    WORLD_ROT_ANGLE:
+    - -0.78539816
+    - 0.78539816
+  - NAME: random_world_scaling
+    WORLD_SCALE_RANGE:
+    - 0.95
+    - 1.05
+  - NAME: random_local_pyramid_aug
+    DROP_PROB: 0.25
+    SPARSIFY_PROB: 0.05
+    SPARSIFY_MAX_NUM: 50
+    SWAP_PROB: 0.1
+    SWAP_MAX_NUM: 50
+MODEL:
+  NAME: CnnTransFusionDetector
+  CNN_BRANCH:
+    INPUT_PREFIX: cnn
+    PRETRAINED_CKPT: ../pretrained_models/once_1M_ckpt.pth
+    POINT_CLOUD_RANGE:
+    - 0
+    - -40
+    - -5
+    - 70.4
+    - 40
+    - 3
+    VOXEL_SIZE:
+    - 0.1
+    - 0.1
+    - 0.2
+    VFE:
+      NAME: MeanVFE
+    BACKBONE_3D:
+      NAME: VoxelResBackBone8x
+    MAP_TO_BEV:
+      NAME: HeightCompression
+      NUM_BEV_FEATURES: 256
+    BACKBONE_2D:
+      NAME: BaseBEVBackbone
+      LAYER_NUMS:
+      - 5
+      - 5
+      LAYER_STRIDES:
+      - 1
+      - 2
+      NUM_FILTERS:
+      - 128
+      - 256
+      UPSAMPLE_STRIDES:
+      - 1
+      - 2
+      NUM_UPSAMPLE_FILTERS:
+      - 256
+      - 256
+  TRANS_BRANCH:
+    INPUT_PREFIX: ''
+    POINT_CLOUD_RANGE:
+    - 0
+    - -40
+    - -5
+    - 70.4
+    - 40
+    - 3
+    VOXEL_SIZE:
+    - 0.1504
+    - 0.1709
+    - 8
+    VFE:
+      NAME: DynPillarVFE3D
+      WITH_DISTANCE: false
+      USE_ABSLOTE_XYZ: true
+      USE_NORM: true
+      NUM_FILTERS:
+      - 96
+      - 96
+    BACKBONE_3D:
+      NAME: DSVT
+      INPUT_LAYER:
+        sparse_shape:
+        - 468
+        - 468
+        - 1
+        downsample_stride: []
+        d_model:
+        - 96
+        set_info:
+        - - 36
+          - 4
+        window_shape:
+        - - 12
+          - 12
+          - 1
+        hybrid_factor:
+        - 2
+        - 2
+        - 1
+        shifts_list:
+        - - - 0
+            - 0
+            - 0
+          - - 6
+            - 6
+            - 0
+        normalize_pos: false
+      block_name:
+      - DSVTBlock
+      set_info:
+      - - 36
+        - 4
+      d_model:
+      - 96
+      nhead:
+      - 4
+      dim_feedforward:
+      - 192
+      dropout: 0.0
+      activation: gelu
+      output_shape:
+      - 468
+      - 468
+      conv_out_channel: 96
+      USE_CHECKPOINT: true
+    MAP_TO_BEV:
+      NAME: PointPillarScatter3d
+      INPUT_SHAPE:
+      - 468
+      - 468
+      - 1
+      NUM_BEV_FEATURES: 96
+    BACKBONE_2D:
+      NAME: BaseBEVResBackbone
+      LAYER_NUMS:
+      - 1
+      - 2
+      - 2
+      LAYER_STRIDES:
+      - 1
+      - 2
+      - 2
+      NUM_FILTERS:
+      - 64
+      - 64
+      - 128
+      UPSAMPLE_STRIDES:
+      - 1
+      - 2
+      - 4
+      NUM_UPSAMPLE_FILTERS:
+      - 64
+      - 64
+      - 64
+  FUSION:
+    NAME: BEV_MULTI_SCALE_IMPLICIT_CNN_GATE
+    OUT_CHANNELS: 384
+    LEVEL_CHANNELS: 64
+    GN_GROUPS: 32
+    RELU_AFTER_FUSE: true
+    INCLUDE_FINAL_BEV: false
+    FEATURE_REDUCED_CHANNELS: 16
+    GATE_HIDDEN_CHANNELS: 32
+    GATE_KERNEL_SIZE: 3
+    GATE_MAX_SCALE: 2.0
+    GATE_INIT_VALUE: 1.0
+    GATE_INIT_SEED: 1666
+    INFERENCE_GATE_MODE: SPATIAL
+    DEBUG_STATS_INTERVAL: 100
+  BRANCH_GRAD_SCALE:
+    CNN: 1.0
+    TRANS: 1.0
+  DEBUG:
+    FINITE_CHECK: false
+    STATS_INTERVAL: 1
+    PRINT_NONFINITE: true
+  DENSE_HEAD:
+    NAME: CenterHead
+    CLASS_AGNOSTIC: false
+    CLASS_NAMES_EACH_HEAD:
+    - - Car
+      - Pedestrian
+      - Cyclist
+    SHARED_CONV_CHANNEL: 64
+    USE_BIAS_BEFORE_NORM: false
+    NUM_HM_CONV: 2
+    BN_EPS: 0.001
+    BN_MOM: 0.01
+    SEPARATE_HEAD_CFG:
+      HEAD_ORDER:
+      - center
+      - center_z
+      - dim
+      - rot
+      HEAD_DICT:
+        center:
+          out_channels: 2
+          num_conv: 2
+        center_z:
+          out_channels: 1
+          num_conv: 2
+        dim:
+          out_channels: 3
+          num_conv: 2
+        rot:
+          out_channels: 2
+          num_conv: 2
+        iou:
+          out_channels: 1
+          num_conv: 2
+    TARGET_ASSIGNER_CONFIG:
+      FEATURE_MAP_STRIDE: 1
+      NUM_MAX_OBJS: 500
+      GAUSSIAN_OVERLAP: 0.1
+      MIN_RADIUS: 2
+    IOU_REG_LOSS: true
+    LOSS_CONFIG:
+      LOSS_WEIGHTS:
+        cls_weight: 1.0
+        loc_weight: 2.0
+        code_weights:
+        - 1.0
+        - 1.0
+        - 1.0
+        - 1.0
+        - 1.0
+        - 1.0
+        - 1.0
+        - 1.0
+    POST_PROCESSING:
+      SCORE_THRESH: 0.1
+      OUTPUT_RAW_SCORE: false
+      POST_CENTER_LIMIT_RANGE:
+      - 0
+      - -40
+      - -5
+      - 70.4
+      - 40
+      - 3
+      MAX_OBJ_PER_SAMPLE: 500
+      NMS_CONFIG:
+        NMS_TYPE: nms_gpu
+        NMS_THRESH: 0.01
+        NMS_PRE_MAXSIZE: 4096
+        NMS_POST_MAXSIZE: 500
+  POST_PROCESSING:
+    RECALL_THRESH_LIST:
+    - 0.3
+    - 0.5
+    - 0.7
+    SCORE_THRESH: 0.1
+    OUTPUT_RAW_SCORE: false
+    EVAL_METRIC: kitti
+    NMS_CONFIG:
+      MULTI_CLASSES_NMS: false
+      NMS_TYPE: nms_gpu
+      NMS_THRESH: 0.01
+      NMS_PRE_MAXSIZE: 4096
+      NMS_POST_MAXSIZE: 500
+OPTIMIZATION:
+  BATCH_SIZE_PER_GPU: 2
+  NUM_EPOCHS: 80
+  OPTIMIZER: adam_onecycle
+  LR: 0.0005
+  WEIGHT_DECAY: 0.01
+  MOMENTUM: 0.9
+  MOMS:
+  - 0.95
+  - 0.85
+  PCT_START: 0.4
+  DIV_FACTOR: 10
+  DECAY_STEP_LIST:
+  - 35
+  - 45
+  LR_DECAY: 0.1
+  LR_CLIP: 1.0e-07
+  LR_WARMUP: false
+  WARMUP_EPOCH: 1
+  GRAD_NORM_CLIP: 10
+  LOSS_SCALE_FP16: 32.0
